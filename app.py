@@ -1,4 +1,3 @@
-
 import html
 import time
 import pandas as pd
@@ -683,17 +682,8 @@ with tab3:
                     f"{total_steps:,}"
                 )
 
-                speed = st.slider(
-                    "Kecepatan putar otomatis (detik):",
-                    min_value=0.02,
-                    max_value=0.30,
-                    value=0.05,
-                    step=0.01,
-                    key="visual_speed"
-                )
-
-                # Tombol navigasi
-                col_prev, col_next, col_auto = st.columns(3)
+                # Tombol navigasi manual
+                col_prev, col_next = st.columns(2)
 
                 with col_prev:
 
@@ -718,52 +708,6 @@ with tab3:
 
                         st.session_state.visual_step += 1
                         st.rerun()
-
-                with col_auto:
-
-                    auto_play = st.button(
-                        "▶ Putar Otomatis",
-                        use_container_width=True,
-                        key="auto_play"
-                    )
-
-                # ----------------------------------
-                # PUTAR OTOMATIS
-                # ----------------------------------
-
-                if auto_play:
-
-                    progress_area = st.empty()
-                    status_area = st.empty()
-
-                    for step_index in range(
-                        st.session_state.visual_step,
-                        total_steps
-                    ):
-
-                        current_step = trace_steps[step_index]
-
-                        st.session_state.visual_step = step_index
-
-                        progress_area.progress(
-                            (step_index + 1) / total_steps
-                        )
-
-                        status_area.write(
-                            f"Langkah {step_index + 1:,} dari "
-                            f"{total_steps:,} | "
-                            f"Posisi pola: "
-                            f"{current_step['position']} | "
-                            f"Perbandingan: "
-                            f"{current_step['text_char']} dengan "
-                            f"{current_step['pattern_char']}"
-                        )
-
-                        time.sleep(speed)
-
-                    st.session_state.visual_step = total_steps - 1
-
-                    st.rerun()
 
                 # ----------------------------------
                 # DETAIL LANGKAH AKTIF
