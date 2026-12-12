@@ -102,7 +102,6 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
     start = current["position"]
     end = start + len(pattern_value)
 
-    # Visualisasi teks
     text_html = html.escape(text_value[:start])
 
     for index in range(start, min(end, len(text_value))):
@@ -126,7 +125,6 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
 
     text_html += html.escape(text_value[end:])
 
-    # Visualisasi pola
     pattern_html = (
         "&nbsp;" * start
         + html.escape(pattern_value[:current["pattern_index"]])
@@ -178,12 +176,11 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
 # NAVIGASI TAB
 # ==========================================
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4 = st.tabs([
     "1. Beranda",
     "2. Dataset",
     "3. Simulasi",
-    "4. Benchmark & Grafik",
-    "5. Kesimpulan"
+    "4. Kesimpulan"
 ])
 
 
@@ -491,7 +488,6 @@ with tab3:
                     "elapsed_time": elapsed_time
                 }
 
-                # Reset posisi visualisasi
                 st.session_state.visual_step = 0
 
                 st.session_state.simulation_id = (
@@ -595,7 +591,6 @@ with tab3:
                         hide_index=True
                     )
 
-                    # Highlight satu destinasi
                     if search_mode == "Satu Destinasi":
 
                         st.subheader(
@@ -657,7 +652,6 @@ with tab3:
 
                 total_steps = len(trace_steps)
 
-                # Reset jika pencarian berubah
                 simulation_id = (
                     f"{selected_index}_"
                     f"{search_result['keyword'].lower()}"
@@ -668,7 +662,6 @@ with tab3:
                     st.session_state.simulation_id = simulation_id
                     st.session_state.visual_step = 0
 
-                # Pastikan posisi langkah valid
                 st.session_state.visual_step = max(
                     0,
                     min(
@@ -682,7 +675,6 @@ with tab3:
                     f"{total_steps:,}"
                 )
 
-                # Tombol navigasi manual
                 col_prev, col_next = st.columns(2)
 
                 with col_prev:
@@ -708,10 +700,6 @@ with tab3:
 
                         st.session_state.visual_step += 1
                         st.rerun()
-
-                # ----------------------------------
-                # DETAIL LANGKAH AKTIF
-                # ----------------------------------
 
                 step_number = st.session_state.visual_step
 
@@ -765,7 +753,6 @@ with tab3:
                         "Pola akan bergeser ke posisi berikutnya."
                     )
 
-                # Render visualisasi
                 render_visual_step(
                     search_result["description"],
                     search_result["keyword"],
@@ -797,29 +784,10 @@ with tab3:
 
 
 # ==========================================
-# TAB 4 - BENCHMARK & GRAFIK
+# TAB 4 - KESIMPULAN
 # ==========================================
 
 with tab4:
-
-    st.header("Benchmark & Grafik")
-
-    st.write(
-        "Bagian ini digunakan untuk membandingkan "
-        "running time algoritma iteratif dan rekursif."
-    )
-
-    st.info(
-        "Fitur benchmark dan grafik akan diintegrasikan "
-        "bersama anggota kelompok."
-    )
-
-
-# ==========================================
-# TAB 5 - KESIMPULAN
-# ==========================================
-
-with tab5:
 
     st.header("Kesimpulan")
 
