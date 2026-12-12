@@ -173,6 +173,89 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
 
 
 # ==========================================
+# HELPER: DATA GRAFIK DARI INPUT SIMULASI
+# ==========================================
+
+def build_simulation_chart_df(search_mode, data_to_search, pattern):
+    total_items = len(data_to_search)
+
+    if total_items == 0:
+        return pd.DataFrame()
+
+    if search_mode == "Satu Destinasi":
+        _, text = data_to_search[0]
+        checkpoints = sorted(set([
+            max(1, len(text) // 4),
+            max(1, len(text) // 2),
+            max(1, (3 * len(text)) // 4),
+            len(text)
+        ]))
+
+        chart_rows = []
+        for size in checkpoints:
+            sub_text = text[:size]
+
+            t0 = time.perf_counter()
+            res_iter = naive_string_matching_iterative_detailed(sub_text, pattern)
+            iter_time = time.perf_counter() - t0
+
+            t0 = time.perf_counter()
+            res_rec = naive_string_matching_recursive_detailed(sub_text, pattern)
+            rec_time = time.perf_counter() - t0
+
+            chart_rows.append({
+                "Jumlah Destinasi (n)": size,
+                "Total Karakter": len(sub_text),
+                "Iteratif (detik)": round(iter_time, 6),
+                "Rekursif (detik)": round(rec_time, 6),
+                "Perbandingan Iteratif": res_iter["comparisons"],
+                "Perbandingan Rekursif": res_rec["comparisons"]
+            })
+
+        return pd.DataFrame(chart_rows).set_index("Jumlah Destinasi (n)")
+
+    checkpoints = sorted(set([
+        min(25, total_items),
+        min(50, total_items),
+        min(100, total_items),
+        min(250, total_items),
+        total_items
+    ]))
+
+    chart_rows = []
+    for n in checkpoints:
+        subset_texts = [text for _, text in data_to_search[:n]]
+        total_chars = sum(len(t) for t in subset_texts)
+
+        t0 = time.perf_counter()
+        iter_comp = 0
+        for text in subset_texts:
+            iter_comp += naive_string_matching_iterative_detailed(
+                text, pattern
+            )["comparisons"]
+        iter_time = time.perf_counter() - t0
+
+        t0 = time.perf_counter()
+        rec_comp = 0
+        for text in subset_texts:
+            rec_comp += naive_string_matching_recursive_detailed(
+                text, pattern
+            )["comparisons"]
+        rec_time = time.perf_counter() - t0
+
+        chart_rows.append({
+            "Jumlah Destinasi (n)": n,
+            "Total Karakter": total_chars,
+            "Iteratif (detik)": round(iter_time, 6),
+            "Rekursif (detik)": round(rec_time, 6),
+            "Perbandingan Iteratif": iter_comp,
+            "Perbandingan Rekursif": rec_comp
+        })
+
+    return pd.DataFrame(chart_rows).set_index("Jumlah Destinasi (n)")
+
+
+# ==========================================
 # NAVIGASI TAB
 # ==========================================
 
@@ -474,6 +557,12 @@ with tab3:
                     time.perf_counter() - start_time
                 )
 
+                chart_df = build_simulation_chart_df(
+                    search_mode,
+                    data_to_search,
+                    search_keyword
+                )
+
                 st.session_state.search_result = {
                     "mode": search_mode,
                     "keyword": search_keyword,
@@ -485,7 +574,8 @@ with tab3:
                     "total_comparisons": total_comparisons,
                     "total_shifts": total_shifts,
                     "total_characters": total_characters,
-                    "elapsed_time": elapsed_time
+                    "elapsed_time": elapsed_time,
+                    "chart_df": chart_df
                 }
 
                 st.session_state.visual_step = 0
@@ -617,6 +707,38 @@ with tab3:
 
                     st.warning(
                         "Kata kunci tidak ditemukan dalam data."
+                    )
+
+                # ----------------------------------
+                # GRAFIK DARI INPUTAN SIMULASI
+                # ----------------------------------
+
+                chart_df = search_result.get("chart_df")
+
+                if chart_df is not None and not chart_df.empty:
+
+                    st.divider()
+
+                    st.subheader("Grafik Perbandingan Running Time")
+
+                    st.line_chart(
+                        chart_df[[
+                            "Iteratif (detik)",
+                            "Rekursif (detik)"
+                        ]]
+                    )
+
+                    st.subheader("Tabel Hasil Benchmark")
+
+                    st.dataframe(
+                        chart_df.reset_index(),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    st.caption(
+                        "Kompleksitas waktu kasus terburuk Naive String Matching "
+                        "adalah O(n × m)."
                     )
 
         # ==================================
