@@ -180,18 +180,22 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
     total_items = len(data_to_search)
 
     if total_items == 0:
-        return pd.DataFrame()
+        return pd.DataFrame(), ""
 
     if search_mode == "Satu Destinasi":
         _, text = data_to_search[0]
+        text_len = max(1, len(text))
+
         checkpoints = sorted(set([
-            max(1, len(text) // 4),
-            max(1, len(text) // 2),
-            max(1, (3 * len(text)) // 4),
-            len(text)
+            max(1, text_len // 4),
+            max(1, text_len // 2),
+            max(1, (3 * text_len) // 4),
+            text_len
         ]))
 
+        index_label = "Panjang Teks (karakter)"
         chart_rows = []
+
         for size in checkpoints:
             sub_text = text[:size]
 
@@ -204,7 +208,7 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
             rec_time = time.perf_counter() - t0
 
             chart_rows.append({
-                "Jumlah Destinasi (n)": size,
+                index_label: size,
                 "Total Karakter": len(sub_text),
                 "Iteratif (detik)": round(iter_time, 6),
                 "Rekursif (detik)": round(rec_time, 6),
@@ -212,17 +216,16 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
                 "Perbandingan Rekursif": res_rec["comparisons"]
             })
 
-        return pd.DataFrame(chart_rows).set_index("Jumlah Destinasi (n)")
+        return pd.DataFrame(chart_rows).set_index(index_label), index_label
 
-    checkpoints = sorted(set([
-        min(25, total_items),
-        min(50, total_items),
-        min(100, total_items),
-        min(250, total_items),
-        total_items
-    ]))
+    raw_steps = [10, 25, 50, 100, 250, 500, 1000]
+    checkpoints = sorted(set(
+        [c for c in raw_steps if c < total_items] + [total_items]
+    ))
 
+    index_label = "Jumlah Destinasi (n)"
     chart_rows = []
+
     for n in checkpoints:
         subset_texts = [text for _, text in data_to_search[:n]]
         total_chars = sum(len(t) for t in subset_texts)
@@ -244,7 +247,7 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
         rec_time = time.perf_counter() - t0
 
         chart_rows.append({
-            "Jumlah Destinasi (n)": n,
+            index_label: n,
             "Total Karakter": total_chars,
             "Iteratif (detik)": round(iter_time, 6),
             "Rekursif (detik)": round(rec_time, 6),
@@ -252,7 +255,7 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
             "Perbandingan Rekursif": rec_comp
         })
 
-    return pd.DataFrame(chart_rows).set_index("Jumlah Destinasi (n)")
+    return pd.DataFrame(chart_rows).set_index(index_label), index_label
 
 
 # ==========================================
@@ -404,7 +407,7 @@ with tab3:
             df["Description"].notna()
         ].copy()
 
-        st.subheader("1. Pilih Mode Pencarian")
+        st.subheader("1. Pilih Mode dan Ukuran Input")
 
         search_mode = st.radio(
             "Mode pencarian:",
@@ -416,6 +419,7 @@ with tab3:
         selected_row = None
         description = ""
         selected_index = None
+        input_size = len(tourism_data)
 
         if search_mode == "Satu Destinasi":
 
@@ -434,8 +438,11 @@ with tab3:
                 selected_row["Description"]
             )
 
+            input_size = 1
+
             st.write(
-                f"**Destinasi:** {selected_row['Place_Name']}"
+                f"**Destinasi:** {selected_row['Place_Name']} "
+                f"({len(description):,} karakter)"
             )
 
             st.text_area(
@@ -447,9 +454,21 @@ with tab3:
 
         else:
 
+            max_rows = len(tourism_data)
+            min_rows = 1 if max_rows >= 1 else 0
+
+            input_size = st.slider(
+                "Tentukan ukuran input (jumlah destinasi, n):",
+                min_value=min_rows,
+                max_value=max_rows,
+                value=max_rows,
+                step=1,
+                key="dataset_input_size"
+            )
+
             st.info(
-                f"Mode ini akan memeriksa seluruh "
-                f"{len(tourism_data)} deskripsi destinasi."
+                f"Ukuran input terpilih: {input_size:,} dari "
+                f"{max_rows:,} deskripsi destinasi."
             )
 
         st.divider()
@@ -515,9 +534,10 @@ with tab3:
 
                 else:
 
+                    subset_df = tourism_data.iloc[:input_size]
                     data_to_search = [
                         (row, str(row["Description"]))
-                        for _, row in tourism_data.iterrows()
+                        for _, row in subset_df.iterrows()
                     ]
 
                 start_time = time.perf_counter()
@@ -557,7 +577,7 @@ with tab3:
                     time.perf_counter() - start_time
                 )
 
-                chart_df = build_simulation_chart_df(
+                chart_df, chart_index_label = build_simulation_chart_df(
                     search_mode,
                     data_to_search,
                     search_keyword
@@ -565,6 +585,7 @@ with tab3:
 
                 st.session_state.search_result = {
                     "mode": search_mode,
+                    "input_size": input_size,
                     "keyword": search_keyword,
                     "algorithm": algorithm,
                     "description": description,
@@ -575,13 +596,14 @@ with tab3:
                     "total_shifts": total_shifts,
                     "total_characters": total_characters,
                     "elapsed_time": elapsed_time,
-                    "chart_df": chart_df
+                    "chart_df": chart_df,
+                    "chart_index_label": chart_index_label
                 }
 
                 st.session_state.visual_step = 0
 
                 st.session_state.simulation_id = (
-                    f"{selected_index}_{search_keyword.lower()}"
+                    f"{selected_index}_{input_size}_{search_keyword.lower()}"
                 )
 
                 st.rerun()
@@ -596,6 +618,7 @@ with tab3:
 
             same_search = (
                 search_result["mode"] == search_mode
+                and search_result["input_size"] == input_size
                 and search_result["keyword"] == keyword.strip()
                 and search_result["algorithm"] == algorithm
                 and (
@@ -646,6 +669,11 @@ with tab3:
                 col6.metric(
                     "Waktu Eksekusi",
                     f"{search_result['elapsed_time']:.6f} detik"
+                )
+
+                st.write(
+                    f"**Ukuran input diuji:** "
+                    f"{search_result['input_size']:,} destinasi"
                 )
 
                 st.write(
@@ -775,7 +803,7 @@ with tab3:
                 total_steps = len(trace_steps)
 
                 simulation_id = (
-                    f"{selected_index}_"
+                    f"{selected_index}_{input_size}_"
                     f"{search_result['keyword'].lower()}"
                 )
 
