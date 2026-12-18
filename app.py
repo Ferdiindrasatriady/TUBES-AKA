@@ -262,11 +262,10 @@ def build_simulation_chart_df(search_mode, data_to_search, pattern):
 # NAVIGASI TAB
 # ==========================================
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3 = st.tabs([
     "1. Beranda",
     "2. Dataset",
-    "3. Simulasi",
-    "4. Kesimpulan"
+    "3. Simulasi"
 ])
 
 
@@ -931,17 +930,3 @@ with tab3:
                 "Lakukan pencarian menggunakan mode "
                 "Satu Destinasi untuk menggunakan visualisasi karakter."
             )
-
-
-# ==========================================
-# TAB 4 - KESIMPULAN
-# ==========================================
-
-with tab4:
-
-    st.header("Kesimpulan")
-
-    st.write(
-        "Kesimpulan akan disusun berdasarkan hasil "
-        "pengujian dan perbandingan kedua algoritma."
-    )
