@@ -1,4 +1,3 @@
-
 import html
 import time
 import pandas as pd
@@ -103,7 +102,6 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
     start = current["position"]
     end = start + len(pattern_value)
 
-    # Visualisasi teks
     text_html = html.escape(text_value[:start])
 
     for index in range(start, min(end, len(text_value))):
@@ -127,7 +125,6 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
 
     text_html += html.escape(text_value[end:])
 
-    # Visualisasi pola
     pattern_html = (
         "&nbsp;" * start
         + html.escape(pattern_value[:current["pattern_index"]])
@@ -176,15 +173,99 @@ def render_visual_step(description, keyword, current, step_number, total_steps):
 
 
 # ==========================================
+# HELPER: DATA GRAFIK DARI INPUT SIMULASI
+# ==========================================
+
+def build_simulation_chart_df(search_mode, data_to_search, pattern):
+    total_items = len(data_to_search)
+
+    if total_items == 0:
+        return pd.DataFrame(), ""
+
+    if search_mode == "Satu Destinasi":
+        _, text = data_to_search[0]
+        text_len = max(1, len(text))
+
+        checkpoints = sorted(set([
+            max(1, text_len // 4),
+            max(1, text_len // 2),
+            max(1, (3 * text_len) // 4),
+            text_len
+        ]))
+
+        index_label = "Panjang Teks (karakter)"
+        chart_rows = []
+
+        for size in checkpoints:
+            sub_text = text[:size]
+
+            t0 = time.perf_counter()
+            res_iter = naive_string_matching_iterative_detailed(sub_text, pattern)
+            iter_time = time.perf_counter() - t0
+
+            t0 = time.perf_counter()
+            res_rec = naive_string_matching_recursive_detailed(sub_text, pattern)
+            rec_time = time.perf_counter() - t0
+
+            chart_rows.append({
+                index_label: size,
+                "Total Karakter": len(sub_text),
+                "Iteratif (detik)": round(iter_time, 6),
+                "Rekursif (detik)": round(rec_time, 6),
+                "Perbandingan Iteratif": res_iter["comparisons"],
+                "Perbandingan Rekursif": res_rec["comparisons"]
+            })
+
+        return pd.DataFrame(chart_rows).set_index(index_label), index_label
+
+    raw_steps = [10, 25, 50, 100, 250, 500, 1000]
+    checkpoints = sorted(set(
+        [c for c in raw_steps if c < total_items] + [total_items]
+    ))
+
+    index_label = "Jumlah Destinasi (n)"
+    chart_rows = []
+
+    for n in checkpoints:
+        subset_texts = [text for _, text in data_to_search[:n]]
+        total_chars = sum(len(t) for t in subset_texts)
+
+        t0 = time.perf_counter()
+        iter_comp = 0
+        for text in subset_texts:
+            iter_comp += naive_string_matching_iterative_detailed(
+                text, pattern
+            )["comparisons"]
+        iter_time = time.perf_counter() - t0
+
+        t0 = time.perf_counter()
+        rec_comp = 0
+        for text in subset_texts:
+            rec_comp += naive_string_matching_recursive_detailed(
+                text, pattern
+            )["comparisons"]
+        rec_time = time.perf_counter() - t0
+
+        chart_rows.append({
+            index_label: n,
+            "Total Karakter": total_chars,
+            "Iteratif (detik)": round(iter_time, 6),
+            "Rekursif (detik)": round(rec_time, 6),
+            "Perbandingan Iteratif": iter_comp,
+            "Perbandingan Rekursif": rec_comp
+        })
+
+    return pd.DataFrame(chart_rows).set_index(index_label), index_label
+
+
+# ==========================================
 # NAVIGASI TAB
 # ==========================================
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3 = st.tabs([
     "1. Beranda",
     "2. Dataset",
-    "3. Simulasi",
-    "4. Benchmark & Grafik",
-    "5. Kesimpulan"
+    "3. Simulasi"
 ])
 
 
@@ -325,7 +406,7 @@ with tab3:
             df["Description"].notna()
         ].copy()
 
-        st.subheader("1. Pilih Mode Pencarian")
+        st.subheader("1. Pilih Mode dan Ukuran Input")
 
         search_mode = st.radio(
             "Mode pencarian:",
@@ -337,6 +418,7 @@ with tab3:
         selected_row = None
         description = ""
         selected_index = None
+        input_size = len(tourism_data)
 
         if search_mode == "Satu Destinasi":
 
@@ -355,8 +437,11 @@ with tab3:
                 selected_row["Description"]
             )
 
+            input_size = 1
+
             st.write(
-                f"**Destinasi:** {selected_row['Place_Name']}"
+                f"**Destinasi:** {selected_row['Place_Name']} "
+                f"({len(description):,} karakter)"
             )
 
             st.text_area(
@@ -368,9 +453,21 @@ with tab3:
 
         else:
 
+            max_rows = len(tourism_data)
+            min_rows = 1 if max_rows >= 1 else 0
+
+            input_size = st.slider(
+                "Tentukan ukuran input (jumlah destinasi, n):",
+                min_value=min_rows,
+                max_value=max_rows,
+                value=max_rows,
+                step=1,
+                key="dataset_input_size"
+            )
+
             st.info(
-                f"Mode ini akan memeriksa seluruh "
-                f"{len(tourism_data)} deskripsi destinasi."
+                f"Ukuran input terpilih: {input_size:,} dari "
+                f"{max_rows:,} deskripsi destinasi."
             )
 
         st.divider()
@@ -436,9 +533,10 @@ with tab3:
 
                 else:
 
+                    subset_df = tourism_data.iloc[:input_size]
                     data_to_search = [
                         (row, str(row["Description"]))
-                        for _, row in tourism_data.iterrows()
+                        for _, row in subset_df.iterrows()
                     ]
 
                 start_time = time.perf_counter()
@@ -478,8 +576,15 @@ with tab3:
                     time.perf_counter() - start_time
                 )
 
+                chart_df, chart_index_label = build_simulation_chart_df(
+                    search_mode,
+                    data_to_search,
+                    search_keyword
+                )
+
                 st.session_state.search_result = {
                     "mode": search_mode,
+                    "input_size": input_size,
                     "keyword": search_keyword,
                     "algorithm": algorithm,
                     "description": description,
@@ -489,14 +594,15 @@ with tab3:
                     "total_comparisons": total_comparisons,
                     "total_shifts": total_shifts,
                     "total_characters": total_characters,
-                    "elapsed_time": elapsed_time
+                    "elapsed_time": elapsed_time,
+                    "chart_df": chart_df,
+                    "chart_index_label": chart_index_label
                 }
 
-                # Reset posisi visualisasi
                 st.session_state.visual_step = 0
 
                 st.session_state.simulation_id = (
-                    f"{selected_index}_{search_keyword.lower()}"
+                    f"{selected_index}_{input_size}_{search_keyword.lower()}"
                 )
 
                 st.rerun()
@@ -511,6 +617,7 @@ with tab3:
 
             same_search = (
                 search_result["mode"] == search_mode
+                and search_result["input_size"] == input_size
                 and search_result["keyword"] == keyword.strip()
                 and search_result["algorithm"] == algorithm
                 and (
@@ -564,6 +671,11 @@ with tab3:
                 )
 
                 st.write(
+                    f"**Ukuran input diuji:** "
+                    f"{search_result['input_size']:,} destinasi"
+                )
+
+                st.write(
                     f"**Total panjang teks yang diperiksa:** "
                     f"{search_result['total_characters']:,} karakter"
                 )
@@ -596,7 +708,6 @@ with tab3:
                         hide_index=True
                     )
 
-                    # Highlight satu destinasi
                     if search_mode == "Satu Destinasi":
 
                         st.subheader(
@@ -623,6 +734,38 @@ with tab3:
 
                     st.warning(
                         "Kata kunci tidak ditemukan dalam data."
+                    )
+
+                # ----------------------------------
+                # GRAFIK DARI INPUTAN SIMULASI
+                # ----------------------------------
+
+                chart_df = search_result.get("chart_df")
+
+                if chart_df is not None and not chart_df.empty:
+
+                    st.divider()
+
+                    st.subheader("Grafik Perbandingan Running Time")
+
+                    st.line_chart(
+                        chart_df[[
+                            "Iteratif (detik)",
+                            "Rekursif (detik)"
+                        ]]
+                    )
+
+                    st.subheader("Tabel Hasil Benchmark")
+
+                    st.dataframe(
+                        chart_df.reset_index(),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    st.caption(
+                        "Kompleksitas waktu kasus terburuk Naive String Matching "
+                        "adalah O(n × m)."
                     )
 
         # ==================================
@@ -658,9 +801,8 @@ with tab3:
 
                 total_steps = len(trace_steps)
 
-                # Reset jika pencarian berubah
                 simulation_id = (
-                    f"{selected_index}_"
+                    f"{selected_index}_{input_size}_"
                     f"{search_result['keyword'].lower()}"
                 )
 
@@ -669,7 +811,6 @@ with tab3:
                     st.session_state.simulation_id = simulation_id
                     st.session_state.visual_step = 0
 
-                # Pastikan posisi langkah valid
                 st.session_state.visual_step = max(
                     0,
                     min(
@@ -683,17 +824,7 @@ with tab3:
                     f"{total_steps:,}"
                 )
 
-                speed = st.slider(
-                    "Kecepatan putar otomatis (detik):",
-                    min_value=0.02,
-                    max_value=0.30,
-                    value=0.05,
-                    step=0.01,
-                    key="visual_speed"
-                )
-
-                # Tombol navigasi
-                col_prev, col_next, col_auto = st.columns(3)
+                col_prev, col_next = st.columns(2)
 
                 with col_prev:
 
@@ -718,56 +849,6 @@ with tab3:
 
                         st.session_state.visual_step += 1
                         st.rerun()
-
-                with col_auto:
-
-                    auto_play = st.button(
-                        "▶ Putar Otomatis",
-                        use_container_width=True,
-                        key="auto_play"
-                    )
-
-                # ----------------------------------
-                # PUTAR OTOMATIS
-                # ----------------------------------
-
-                if auto_play:
-
-                    progress_area = st.empty()
-                    status_area = st.empty()
-
-                    for step_index in range(
-                        st.session_state.visual_step,
-                        total_steps
-                    ):
-
-                        current_step = trace_steps[step_index]
-
-                        st.session_state.visual_step = step_index
-
-                        progress_area.progress(
-                            (step_index + 1) / total_steps
-                        )
-
-                        status_area.write(
-                            f"Langkah {step_index + 1:,} dari "
-                            f"{total_steps:,} | "
-                            f"Posisi pola: "
-                            f"{current_step['position']} | "
-                            f"Perbandingan: "
-                            f"{current_step['text_char']} dengan "
-                            f"{current_step['pattern_char']}"
-                        )
-
-                        time.sleep(speed)
-
-                    st.session_state.visual_step = total_steps - 1
-
-                    st.rerun()
-
-                # ----------------------------------
-                # DETAIL LANGKAH AKTIF
-                # ----------------------------------
 
                 step_number = st.session_state.visual_step
 
@@ -821,7 +902,6 @@ with tab3:
                         "Pola akan bergeser ke posisi berikutnya."
                     )
 
-                # Render visualisasi
                 render_visual_step(
                     search_result["description"],
                     search_result["keyword"],
@@ -850,36 +930,3 @@ with tab3:
                 "Lakukan pencarian menggunakan mode "
                 "Satu Destinasi untuk menggunakan visualisasi karakter."
             )
-
-
-# ==========================================
-# TAB 4 - BENCHMARK & GRAFIK
-# ==========================================
-
-with tab4:
-
-    st.header("Benchmark & Grafik")
-
-    st.write(
-        "Bagian ini digunakan untuk membandingkan "
-        "running time algoritma iteratif dan rekursif."
-    )
-
-    st.info(
-        "Fitur benchmark dan grafik akan diintegrasikan "
-        "bersama anggota kelompok."
-    )
-
-
-# ==========================================
-# TAB 5 - KESIMPULAN
-# ==========================================
-
-with tab5:
-
-    st.header("Kesimpulan")
-
-    st.write(
-        "Kesimpulan akan disusun berdasarkan hasil "
-        "pengujian dan perbandingan kedua algoritma."
-    )
